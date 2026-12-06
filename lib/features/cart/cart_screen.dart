@@ -1,21 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../../app_services.dart';
 import '../../core/format.dart';
 import '../orders/order_status_screen.dart';
-import '../orders/order_store.dart';
 import 'cart_line.dart';
-import 'cart_store.dart';
 
-/// Keranjang + konfirmasi pesanan (nama pemesan dan jam ambil).
 class CartScreen extends StatefulWidget {
-  final CartStore cartStore;
-  final OrderStore orderStore;
+  final AppServices services;
 
-  const CartScreen({
-    super.key,
-    required this.cartStore,
-    required this.orderStore,
-  });
+  const CartScreen({super.key, required this.services});
 
   @override
   State<CartScreen> createState() => _CartScreenState();
@@ -26,6 +19,7 @@ class _CartScreenState extends State<CartScreen> {
   TimeOfDay? _pickupTime;
   String? _nameError;
   String? _timeError;
+  bool _submitting = false;
 
   @override
   void dispose() {
@@ -46,7 +40,9 @@ class _CartScreenState extends State<CartScreen> {
     }
   }
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_submitting) return;
+
     final name = _nameController.text.trim();
     final time = _pickupTime;
     String? nameError;
@@ -70,30 +66,36 @@ class _CartScreenState extends State<CartScreen> {
       return;
     }
 
-    final order = widget.orderStore.place(
+    setState(() => _submitting = true);
+    final s = widget.services;
+    // Disimpan ke perangkat dulu, jadi berhasil walau sedang offline.
+    final order = await s.orders.place(
       customerName: name,
       pickupTime: pickup,
-      lines: widget.cartStore.lines,
+      lines: s.cart.lines,
     );
-    widget.cartStore.clear();
+    s.cart.clear();
 
-    // Mengganti layar keranjang, sehingga tombol kembali menuju daftar menu.
+    if (!mounted) return;
     Navigator.pushReplacement(
       context,
-      MaterialPageRoute(builder: (_) => OrderStatusScreen(order: order)),
+      MaterialPageRoute(
+        builder: (_) => OrderStatusScreen(services: s, orderId: order.id),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cart = widget.services.cart;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Keranjang')),
       body: ListenableBuilder(
-        listenable: widget.cartStore,
+        listenable: cart,
         builder: (context, _) {
-          final lines = widget.cartStore.lines;
+          final lines = cart.lines;
 
           if (lines.isEmpty) {
             return const Center(child: Text('Keranjang masih kosong'));
@@ -108,9 +110,8 @@ class _CartScreenState extends State<CartScreen> {
                   for (var i = 0; i < lines.length; i++)
                     _CartLineTile(
                       line: lines[i],
-                      onQuantityChanged: (q) =>
-                          widget.cartStore.setQuantity(i, q),
-                      onRemove: () => widget.cartStore.removeAt(i),
+                      onQuantityChanged: (q) => cart.setQuantity(i, q),
+                      onRemove: () => cart.removeAt(i),
                     ),
                   const SizedBox(height: 8),
                   Row(
@@ -122,7 +123,7 @@ class _CartScreenState extends State<CartScreen> {
                         ),
                       ),
                       Text(
-                        formatRupiah(widget.cartStore.total),
+                        formatRupiah(cart.total),
                         style: theme.textTheme.titleMedium,
                       ),
                     ],
@@ -157,7 +158,7 @@ class _CartScreenState extends State<CartScreen> {
                     ),
                   const SizedBox(height: 24),
                   FilledButton(
-                    onPressed: _submit,
+                    onPressed: _submitting ? null : _submit,
                     child: const Text('Kirim pesanan'),
                   ),
                 ],
