@@ -1,4 +1,3 @@
-/// Mengubah 18000 menjadi "Rp 18.000".
 String formatRupiah(int value) {
   final s = value.toString();
   final buf = StringBuffer();
@@ -7,4 +6,11 @@ String formatRupiah(int value) {
     buf.write(s[i]);
   }
   return 'Rp $buf';
+}
+
+String _two(int n) => n.toString().padLeft(2, '0');
+
+String formatDateTime(DateTime t) {
+  final l = t.toLocal();
+  return '${_two(l.day)}/${_two(l.month)} ${_two(l.hour)}:${_two(l.minute)}';
 }
